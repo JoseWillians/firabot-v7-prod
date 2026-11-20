@@ -1,10 +1,14 @@
 import type { WASocket } from 'baileys'
 import { createDocsMenu } from '../menus/docsMenu.js'
-import { ActiveDocument, DocumentCatalogUnavailableError } from '../services/documentService.js'
+import { ActiveDocument, DocumentCatalogUnavailableError } from '../services/documentCatalogService.js'
 import { formatMenu } from '../services/menuService.js'
 
 /** Retorna null somente quando a consulta falha; [] é um catálogo válido vazio. */
-export async function loadDocumentCatalog(sock: WASocket, jid: string, load: () => Promise<ActiveDocument[]>): Promise<ActiveDocument[] | null> {
+export async function loadDocumentCatalog(
+  sock: WASocket,
+  jid: string,
+  load: () => Promise<ActiveDocument[]>
+): Promise<ActiveDocument[] | null> {
   try {
     return await load()
   } catch (error) {

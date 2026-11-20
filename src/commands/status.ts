@@ -1,7 +1,7 @@
 import { Command } from '../interfaces/Command.js'
 import { config } from '../config.js'
 import { checkDatabaseConnection } from '../functions/database.js'
-import { checkDocumentsHealth, type DocumentsHealth } from '../services/documentService.js'
+import { checkDocumentsHealth, type DocumentsHealth } from '../services/documentCatalogService.js'
 import { botLog } from '../services/logService.js'
 import { getRuntimeStatus, setDatabaseStatus } from '../services/runtimeStatusService.js'
 import { BotResultCode } from '../types/resultCode.js'
@@ -34,14 +34,11 @@ export function formatStatusMessage({
   const totalActive = documentsAvailable ? String(documentsHealth.totalActive) : 'indisponível'
   const found = documentsAvailable ? String(documentsHealth.found) : 'indisponível'
   const missing = documentsAvailable ? String(documentsHealth.missing) : 'indisponível'
-  const documentsStatus = !documentsAvailable
-    ? 'indisponível'
-    : documentsHealth.missing === 0
-      ? 'ok'
-      : 'atenção'
-  const missingList = debug && documentsAvailable && documentsHealth.missingDocuments.length
-    ? `\nAusentes: ${documentsHealth.missingDocuments.map(document => document.label).join(', ')}`
-    : ''
+  const documentsStatus = !documentsAvailable ? 'indisponível' : documentsHealth.missing === 0 ? 'ok' : 'atenção'
+  const missingList =
+    debug && documentsAvailable && documentsHealth.missingDocuments.length
+      ? `\nAusentes: ${documentsHealth.missingDocuments.map((document) => document.label).join(', ')}`
+      : ''
   const databaseStatus = databaseOk ? 'connected' : 'unavailable — código de referência: 503'
 
   return (

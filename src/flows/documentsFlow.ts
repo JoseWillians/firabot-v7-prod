@@ -1,7 +1,7 @@
 import { WASocket } from 'baileys'
 import { docsCategoryMenu, emptyCaeDocsMenu } from '../menus/docsMenu.js'
 import { UserState } from '../menus/types.js'
-import { getAvailableDocuments } from '../services/documentService.js'
+import { getAvailableDocuments } from '../services/documentCatalogService.js'
 import { registerUserLog } from '../services/logService.js'
 import { formatMenu } from '../services/menuService.js'
 import { updateUserState } from '../services/userStateService.js'
@@ -44,7 +44,12 @@ export async function processDocsCategoryOption(
     await sock.sendMessage(userJid, { text: formatDocumentCatalog(documents) })
     rememberDocumentMenu(userJid, 'docs_drca', documents)
     const stateAfter = await dependencies.setState(userJid, 'docs_drca')
-    await dependencies.writeUserLog(userJid, userName, 'Documentos: DRCA', currentState, 'MENU_OPENED', { stateBefore: currentState, stateAfter, menu: 'documentos drca', success: true })
+    await dependencies.writeUserLog(userJid, userName, 'Documentos: DRCA', currentState, 'MENU_OPENED', {
+      stateBefore: currentState,
+      stateAfter,
+      menu: 'documentos drca',
+      success: true
+    })
     return
   }
 
@@ -58,14 +63,26 @@ export async function processDocsCategoryOption(
     })
     rememberDocumentMenu(userJid, 'docs_cae', caeDocuments)
     const stateAfter = await dependencies.setState(userJid, 'docs_cae')
-    await dependencies.writeUserLog(userJid, userName, 'Documentos: CAE', currentState, 'MENU_OPENED', { stateBefore: currentState, stateAfter, menu: 'documentos cae', success: true })
+    await dependencies.writeUserLog(userJid, userName, 'Documentos: CAE', currentState, 'MENU_OPENED', {
+      stateBefore: currentState,
+      stateAfter,
+      menu: 'documentos cae',
+      success: true
+    })
     return
   }
 
   await sock.sendMessage(userJid, {
     text: `Não consegui entender essa opção no menu de documentos. Escolha uma opção válida:\n\n${formatMenu(docsCategoryMenu)}`
   })
-  await dependencies.writeUserLog(userJid, userName, `Opção inválida em documentos: ${option}`, currentState, 'INVALID_OPTION', { menu: 'documentos', success: false })
+  await dependencies.writeUserLog(
+    userJid,
+    userName,
+    `Opção inválida em documentos: ${option}`,
+    currentState,
+    'INVALID_OPTION',
+    { menu: 'documentos', success: false }
+  )
 }
 
 export async function processDrcaDocsOption(
@@ -85,7 +102,7 @@ export async function processDrcaDocsOption(
   const documents = await loadDocumentCatalog(sock, userJid, () => dependencies.listDocuments('drca'))
   if (documents === null) return
   const current = isDocumentMenuCurrent(userJid, currentState, documents)
-  const document = current ? documents.find(item => item.key === option) : undefined
+  const document = current ? documents.find((item) => item.key === option) : undefined
 
   if (!document) {
     await sock.sendMessage(userJid, {
@@ -94,7 +111,14 @@ export async function processDrcaDocsOption(
         : formatDocumentCatalog(documents)
     })
     rememberDocumentMenu(userJid, currentState, documents)
-    await dependencies.writeUserLog(userJid, userName, `Opção inválida em documentos: ${option}`, currentState, 'INVALID_OPTION', { menu: 'documentos', success: false })
+    await dependencies.writeUserLog(
+      userJid,
+      userName,
+      `Opção inválida em documentos: ${option}`,
+      currentState,
+      'INVALID_OPTION',
+      { menu: 'documentos', success: false }
+    )
     return
   }
 
@@ -130,7 +154,7 @@ export async function processCaeDocsOption(
   const documents = await loadDocumentCatalog(sock, userJid, () => dependencies.listDocuments('cae'))
   if (documents === null) return
   const current = isDocumentMenuCurrent(userJid, currentState, documents)
-  const document = current ? documents.find(item => item.key === option) : undefined
+  const document = current ? documents.find((item) => item.key === option) : undefined
 
   if (!document) {
     await sock.sendMessage(userJid, {
@@ -139,7 +163,14 @@ export async function processCaeDocsOption(
         : `Ainda não há documentos da CAE cadastrados para envio automático.\n\n${formatMenu(emptyCaeDocsMenu)}`
     })
     rememberDocumentMenu(userJid, currentState, documents)
-    await dependencies.writeUserLog(userJid, userName, `Opção inválida em documentos CAE: ${option}`, currentState, 'INVALID_OPTION', { menu: 'documentos cae', success: false })
+    await dependencies.writeUserLog(
+      userJid,
+      userName,
+      `Opção inválida em documentos CAE: ${option}`,
+      currentState,
+      'INVALID_OPTION',
+      { menu: 'documentos cae', success: false }
+    )
     return
   }
 

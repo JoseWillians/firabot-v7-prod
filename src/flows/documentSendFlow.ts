@@ -1,6 +1,7 @@
 import { WASocket } from 'baileys'
 import { MenuOption, UserState } from '../menus/types.js'
-import { ActiveDocument, formatDocumentSuccessMessage, sendDocument } from '../services/documentService.js'
+import type { ActiveDocument } from '../services/documentCatalogService.js'
+import { formatDocumentSuccessMessage, sendDocument } from '../services/documentDeliveryService.js'
 import { botLog, registerUserLog } from '../services/logService.js'
 import { getMenuNameByState } from '../services/menuService.js'
 import { sendContextualFollowUp } from './conversationFlow.js'
@@ -35,16 +36,26 @@ export async function sendDocumentWithTracking(
   const dependencies = { ...defaultDependencies, ...dependencyOverrides }
 
   await sock.sendMessage(userJid, { text: '👨‍💻 Um momento...' })
-  await dependencies.writeUserLog(userJid, userName, requestedMessage, currentState, 'DOCUMENT_REQUESTED', { menu, documentId: document.key })
+  await dependencies.writeUserLog(userJid, userName, requestedMessage, currentState, 'DOCUMENT_REQUESTED', {
+    menu,
+    documentId: document.key
+  })
   const result = await dependencies.sendFile(sock, userJid, document)
 
   if (!result.success) {
-    await dependencies.writeUserLog(userJid, userName, `Erro ao enviar documento: ${document.label}`, currentState, 'DOCUMENT_ERROR', {
-      menu,
-      documentId: document.key,
-      success: false,
-      resultCode: result.code
-    })
+    await dependencies.writeUserLog(
+      userJid,
+      userName,
+      `Erro ao enviar documento: ${document.label}`,
+      currentState,
+      'DOCUMENT_ERROR',
+      {
+        menu,
+        documentId: document.key,
+        success: false,
+        resultCode: result.code
+      }
+    )
     /**
      * Mesmo quando o arquivo falha, o usuário precisa sair com uma rota clara.
      * Mantemos as opções irmãs do submenu para permitir tentar outro documento
@@ -61,6 +72,19 @@ export async function sendDocumentWithTracking(
    * opções do mesmo menu, que é justamente a continuidade esperada.
    */
   await dependencies.sendFollowUp(sock, userJid, siblingOptions || [], option)
-  dependencies.writeBotLog('DOCUMENT_SENT', 'Documento enviado', { user: userJid, option, menu: getMenuNameByState(currentState), stateBefore: currentState, stateAfter: currentState, documentId: document.key, resultCode: result.code })
-  await dependencies.writeUserLog(userJid, userName, sentMessage, currentState, 'DOCUMENT_SENT', { menu, documentId: document.key, success: true, resultCode: result.code })
+  dependencies.writeBotLog('DOCUMENT_SENT', 'Documento enviado', {
+    user: userJid,
+    option,
+    menu: getMenuNameByState(currentState),
+    stateBefore: currentState,
+    stateAfter: currentState,
+    documentId: document.key,
+    resultCode: result.code
+  })
+  await dependencies.writeUserLog(userJid, userName, sentMessage, currentState, 'DOCUMENT_SENT', {
+    menu,
+    documentId: document.key,
+    success: true,
+    resultCode: result.code
+  })
 }

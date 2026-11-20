@@ -86,8 +86,9 @@ CREATE TABLE IF NOT EXISTS user_states (
       ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Índice auxiliar para consultas por estado, útil em debug/relatórios.
+-- Índice auxiliar para consultas por estado e expiração por TTL, útil em debug/relatórios e limpeza.
 CALL add_index_if_missing('user_states', 'idx_user_states_state', 'CREATE INDEX idx_user_states_state ON user_states (state)');
+CALL add_index_if_missing('user_states', 'idx_user_states_updated_at', 'CREATE INDEX idx_user_states_updated_at ON user_states (updated_at)');
 
 -- =========================================================
 -- 3. TABELA DE LOGS

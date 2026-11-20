@@ -19,6 +19,7 @@
     "db:backup": "node scripts/db-backup.mjs",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:cleanup:support": "node scripts/cleanup-support-tickets.mjs --confirm",
+    "db:cleanup:retention": "node scripts/cleanup-retention.mjs --confirm",
     "db:restore:test": "node scripts/db-restore-test.mjs --confirm",
     "dev": "tsx src/index.ts",
     "clean": "rimraf dist",

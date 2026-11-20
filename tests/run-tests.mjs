@@ -251,8 +251,10 @@ function createMainFlowDependencies(overrides = {}) {
   return {
     events,
     dependencies: {
+      formatLibrary: async () => '📚 *Biblioteca*: https://santaines.ifma.edu.br/biblioteca/',
       formatLinks: async () => 'LINKS DINÂMICOS',
       formatNotices: async () => 'EDITAIS DINÂMICOS',
+      formatRu: async () => '🍴 *RU*: Almoço das 11:30 às 13:30.',
       sendFollowUp: async (...args) => events.push({ type: 'follow-up', args }),
       setState: async (_jid, state) => {
         events.push({ type: 'set-state', state })
@@ -1953,6 +1955,179 @@ await runAsyncTest('socket fake captura mensagem de fallback sem WhatsApp real',
   assert.match(messages[0].content.text, /Não entendi essa mensagem/)
   assert.match(messages[0].content.text, /1 - Biblioteca/)
 })
+
+await runAsyncTest('message handler solicita confirmação de menu após retomada de cold start', async () => {
+  const fixture = createMessageDependencies({
+    getUserState: async () => ({
+      state: 'main',
+      source: 'database',
+      databaseAvailable: true,
+      requiresMenuConfirmation: true
+    })
+  })
+  const { sock, messages } = createFakeSocket()
+
+  await messageHandler(
+    sock,
+    {
+      messages: [createMessage({ message: { conversation: '2' } })]
+    },
+    { startedAt: 100, ignoreGroups: false },
+    fixture.dependencies
+  )
+
+  assert.equal(messages.length, 1)
+  assert.match(messages[0].content.text, /Vamos confirmar seu atendimento após a retomada/)
+  assert.equal(
+    fixture.events.some((event) => event.type === 'main'),
+    true
+  )
+  assert.equal(
+    fixture.events.some((event) => event.type === 'update-state' && event.state === 'main'),
+    true
+  )
+  assert.equal(
+    fixture.events.some((event) => event.type === 'menu-option'),
+    false
+  )
+})
+
+await runAsyncTest(
+  'serviços separados de catálogo e entrega de documentos funcionam de forma desacoplada',
+  async () => {
+    const catalogMod = await import('../dist/services/documentCatalogService.js')
+    const deliveryMod = await import('../dist/services/documentDeliveryService.js')
+
+    const docs = await catalogMod.getAvailableDocuments('drca', async () => [
+      { name: 'Requerimento Superior', path: './documentos/drca/requerimento-superior.pdf' }
+    ])
+    assert.equal(docs.length, 1)
+    assert.equal(docs[0].key, '1')
+    assert.match(docs[0].summary, /solicitações acadêmicas de cursos superiores/)
+
+    const health = await catalogMod.checkDocumentsHealth(async () => [
+      { name: 'Arquivo Ausente', path: './documentos/drca/nao-existe-em-disco.pdf' }
+    ])
+    assert.equal(health.ok, true)
+    assert.equal(health.totalActive, 1)
+    assert.equal(health.missing, 1)
+
+    const successMsg = deliveryMod.formatDocumentSuccessMessage(docs[0])
+    assert.match(successMsg, /Documento enviado com sucesso/)
+    assert.match(successMsg, /Resumo:/)
+  }
+)
+
+await runAsyncTest(
+  'logger técnico independente, anti-spam e status operacional funcionam sem dependências circulares',
+  async () => {
+    const { technicalErrorLog } = await import('../dist/services/technicalLogger.js')
+    const { canRespondToUser, clearSpamGuard } = await import('../dist/services/spamGuardService.js')
+    const { getRuntimeStatus, setDatabaseStatus, setRuntimeStartedAt, setWhatsAppStatus } =
+      await import('../dist/services/runtimeStatusService.js')
+    const { getMessageTimestamp } = await import('../dist/services/messageGuardService.js')
+
+    assert.equal(getMessageTimestamp({ messageTimestamp: '345' }), 345)
+    assert.equal(getMessageTimestamp({ messageTimestamp: { toNumber: () => 678 } }), 678)
+    assert.equal(getMessageTimestamp({}), 0)
+
+    clearSpamGuard()
+    assert.equal(canRespondToUser('user@s.whatsapp.net:oi', 10_000), true)
+    assert.equal(canRespondToUser('user@s.whatsapp.net:oi', 10_100), false)
+    assert.equal(canRespondToUser('user@s.whatsapp.net:oi', 20_000), true)
+    clearSpamGuard()
+
+    const customDate = new Date('2026-09-23T12:00:00.000Z')
+    setRuntimeStartedAt(customDate)
+    setWhatsAppStatus('connected')
+    setDatabaseStatus('connected')
+    const status = getRuntimeStatus()
+    assert.equal(status.startedAt.toISOString(), customDate.toISOString())
+    assert.equal(status.whatsapp, 'connected')
+    assert.equal(status.database, 'connected')
+
+    const { output } = await withCapturedConsole(async () => {
+      const err = Object.assign(new Error('falha com password=segredo_super_critico'), { code: 'ECONNREFUSED' })
+      technicalErrorLog('DATABASE_ERROR', 'Teste logger técnico', err, BotResultCode.SERVICE_UNAVAILABLE, {
+        component: 'db'
+      })
+      technicalErrorLog('UNKNOWN_ERROR', 'Teste erro primitivo', 'erro-string', BotResultCode.INTERNAL_ERROR)
+    })
+    assert.doesNotMatch(output, /segredo_super_critico/)
+    assert.match(output, /password=\[REDACTED\]/)
+    assert.match(output, /ECONNREFUSED/)
+  }
+)
+
+await runAsyncTest(
+  'serviço de retenção respeita políticas opt-in e calcula janelas de expiração com segurança',
+  async () => {
+    const { computeRetentionCutoffDate, runDataRetentionCleanup } =
+      await import('../dist/services/dataRetentionService.js')
+
+    const baseNow = new Date('2026-11-19T12:00:00.000Z')
+    const cutoff7Days = computeRetentionCutoffDate(7 * 24 * 60, baseNow)
+    assert.equal(cutoff7Days.toISOString(), '2026-11-12T12:00:00.000Z')
+
+    let calls = 0
+    const disabledResult = await runDataRetentionCleanup({
+      now: baseNow,
+      supportTicketRetentionDays: 0,
+      logRetentionDays: 0,
+      userStateTtlMinutes: 0,
+      deleteSupportTickets: async () => {
+        calls += 1
+        return 5
+      },
+      deleteLogs: async () => {
+        calls += 1
+        return 10
+      },
+      resetUserStates: async () => {
+        calls += 1
+        return 3
+      }
+    })
+
+    assert.equal(calls, 0)
+    assert.deepEqual(disabledResult, {
+      supportTicketsDeleted: 0,
+      logsDeleted: 0,
+      userStatesReset: 0
+    })
+
+    const observed = {}
+    const activeResult = await runDataRetentionCleanup({
+      now: baseNow,
+      supportTicketRetentionDays: 30,
+      logRetentionDays: 15,
+      userStateTtlMinutes: 60,
+      deleteSupportTickets: async (nowArg) => {
+        observed.supportNow = nowArg
+        return 2
+      },
+      deleteLogs: async (daysArg, nowArg) => {
+        observed.logDays = daysArg
+        observed.logNow = nowArg
+        return 8
+      },
+      resetUserStates: async (ttlArg, nowArg) => {
+        observed.stateTtl = ttlArg
+        observed.stateNow = nowArg
+        return 4
+      }
+    })
+
+    assert.deepEqual(activeResult, {
+      supportTicketsDeleted: 2,
+      logsDeleted: 8,
+      userStatesReset: 4
+    })
+    assert.equal(observed.supportNow.toISOString(), baseNow.toISOString())
+    assert.equal(observed.logDays, 15)
+    assert.equal(observed.stateTtl, 60)
+  }
+)
 
 await import('./beta-metrics.mjs')
 await import('./catalog-policy.mjs')

@@ -471,6 +471,23 @@ export async function deleteExpiredSupportTickets(now = new Date()) {
   return result.affectedRows
 }
 
+export async function deleteExpiredLogs(retentionDays: number, now = new Date()) {
+  if (!Number.isSafeInteger(retentionDays) || retentionDays <= 0) return 0
+  const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000)
+  const [result] = await pool.execute<ResultSetHeader>('DELETE FROM logs WHERE created_at <= ?', [cutoff])
+  return result.affectedRows
+}
+
+export async function resetExpiredUserStates(ttlMinutes: number, now = new Date()) {
+  if (!Number.isSafeInteger(ttlMinutes) || ttlMinutes <= 0) return 0
+  const cutoff = new Date(now.getTime() - ttlMinutes * 60 * 1000)
+  const [result] = await pool.execute<ResultSetHeader>(
+    "UPDATE user_states SET state = 'main', updated_at = CURRENT_TIMESTAMP WHERE state <> 'main' AND updated_at <= ?",
+    [cutoff]
+  )
+  return result.affectedRows
+}
+
 export async function closeDatabasePool() {
   await pool.end()
 }
