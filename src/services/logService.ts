@@ -2,6 +2,7 @@ import { saveLog } from '../functions/database.js'
 import { config } from '../config.js'
 import { BotResultCode, BotResultCodeValue } from '../types/resultCode.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { persistLogEntryBestEffort } from './fileLogService.js'
 
 export type BotEventType =
   | 'BOT_STARTED'
@@ -143,10 +144,7 @@ function sanitizeValue(key: string, value: unknown, seen: WeakSet<object>): unkn
     if (seen.has(value)) return '[CIRCULAR]'
     seen.add(value)
     return Object.fromEntries(
-      Object.entries(value).map(([childKey, childValue]) => [
-        childKey,
-        sanitizeValue(childKey, childValue, seen)
-      ])
+      Object.entries(value).map(([childKey, childValue]) => [childKey, sanitizeValue(childKey, childValue, seen)])
     )
   }
 
@@ -157,9 +155,7 @@ function sanitizeContext(context?: TechnicalLogContext) {
   if (!context) return undefined
   const seen = new WeakSet<object>()
 
-  return Object.fromEntries(
-    Object.entries(context).map(([key, value]) => [key, sanitizeValue(key, value, seen)])
-  )
+  return Object.fromEntries(Object.entries(context).map(([key, value]) => [key, sanitizeValue(key, value, seen)]))
 }
 
 /**
@@ -169,21 +165,23 @@ function sanitizeContext(context?: TechnicalLogContext) {
 export function debugLog(message: string, context?: TechnicalLogContext) {
   if (!config.debug && config.logLevel !== 'debug') return
   const sanitizedContext = sanitizeContext(context)
-  console.log(JSON.stringify({
-    service: 'firabot',
-    environment: config.environment,
-    at: new Date().toISOString(),
-    level: 'debug',
-    eventType: context?.eventType || 'UNKNOWN_ERROR',
-    code: resolveEventResultCode((context?.eventType as BotEventType) || 'UNKNOWN_ERROR', context?.resultCode),
-    correlationId: currentCorrelationId(context?.correlationId),
-    message,
-    context: sanitizedContext
-  }))
+  console.log(
+    JSON.stringify({
+      service: 'firabot',
+      environment: config.environment,
+      at: new Date().toISOString(),
+      level: 'debug',
+      eventType: context?.eventType || 'UNKNOWN_ERROR',
+      code: resolveEventResultCode((context?.eventType as BotEventType) || 'UNKNOWN_ERROR', context?.resultCode),
+      correlationId: currentCorrelationId(context?.correlationId),
+      message,
+      context: sanitizedContext
+    })
+  )
 }
 
 export function botLog(eventType: BotEventType, message: string, context?: TechnicalLogContext) {
-  console.log(JSON.stringify({
+  const entry = {
     service: 'firabot',
     environment: config.environment,
     at: new Date().toISOString(),
@@ -193,11 +191,13 @@ export function botLog(eventType: BotEventType, message: string, context?: Techn
     correlationId: currentCorrelationId(context?.correlationId),
     message,
     context: sanitizeContext(context)
-  }))
+  }
+  console.log(JSON.stringify(entry))
+  persistLogEntryBestEffort(config.logFilePath, entry, config.logMaxSizeMb)
 }
 
 export function errorLog(eventType: BotEventType, message: string, error: unknown, context?: TechnicalLogContext) {
-  console.error(JSON.stringify({
+  const entry = {
     service: 'firabot',
     environment: config.environment,
     at: new Date().toISOString(),
@@ -207,7 +207,9 @@ export function errorLog(eventType: BotEventType, message: string, error: unknow
     correlationId: currentCorrelationId(context?.correlationId),
     message,
     context: sanitizeContext({ ...context, error })
-  }))
+  }
+  console.error(JSON.stringify(entry))
+  persistLogEntryBestEffort(config.logFilePath, entry, config.logMaxSizeMb)
 }
 
 /**
@@ -215,7 +217,14 @@ export function errorLog(eventType: BotEventType, message: string, error: unknow
  * Usa preview da mensagem e campos estruturados para auditoria, sem guardar
  * tokens, QR Code, senha ou outros dados sensíveis.
  */
-export async function registerUserLog(phoneNumber: string, userName: string, message: string, state?: string, eventType: BotEventType = 'MESSAGE_RECEIVED', details: UserLogDetails = {}) {
+export async function registerUserLog(
+  phoneNumber: string,
+  userName: string,
+  message: string,
+  state?: string,
+  eventType: BotEventType = 'MESSAGE_RECEIVED',
+  details: UserLogDetails = {}
+) {
   if (eventType === 'INVALID_OPTION') {
     // Publica somente o evento agregado necessario; conteudo e identificador ficam fora da metrica.
     botLog('INVALID_OPTION', 'Opção inválida recebida', {

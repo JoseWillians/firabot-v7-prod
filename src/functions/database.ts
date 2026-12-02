@@ -488,6 +488,57 @@ export async function resetExpiredUserStates(ttlMinutes: number, now = new Date(
   return result.affectedRows
 }
 
+export interface OperationalAlertRecord {
+  eventType: string
+  severity: 'info' | 'warning' | 'error' | 'critical'
+  whatsappStatus?: string
+  statusCode?: number
+  message: string
+  reasonDetail?: string
+  emailSent?: boolean
+}
+
+export async function saveOperationalAlert(record: OperationalAlertRecord): Promise<void> {
+  try {
+    await pool.execute(
+      `INSERT INTO operational_alerts
+         (event_type, severity, whatsapp_status, status_code, message, reason_detail, email_sent)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        record.eventType.slice(0, 60),
+        record.severity,
+        record.whatsappStatus?.slice(0, 30) ?? null,
+        record.statusCode ?? null,
+        record.message.slice(0, 500),
+        record.reasonDetail?.slice(0, 1000) ?? null,
+        record.emailSent ? 1 : 0
+      ]
+    )
+  } catch (error) {
+    databaseErrorLog('Erro ao registrar alerta operacional no banco', error)
+  }
+}
+
+export async function resolveOpenOperationalAlerts(
+  eventTypes: string[] = ['BOT_LOGGED_OUT', 'BOT_RECONNECTING', 'BOT_DISCONNECTED']
+): Promise<number> {
+  if (!eventTypes.length) return 0
+  try {
+    const placeholders = eventTypes.map(() => '?').join(', ')
+    const [result] = await pool.execute<ResultSetHeader>(
+      `UPDATE operational_alerts
+          SET resolved_at = CURRENT_TIMESTAMP
+        WHERE resolved_at IS NULL
+          AND event_type IN (${placeholders})`,
+      eventTypes
+    )
+    return result.affectedRows
+  } catch (error) {
+    databaseErrorLog('Erro ao resolver alertas operacionais abertos', error)
+    return 0
+  }
+}
+
 export async function closeDatabasePool() {
   await pool.end()
 }

@@ -9,7 +9,7 @@ export const mainMenu: MenuDefinition = {
     { key: '3', label: 'PPC do Curso' },
     { key: '4', label: 'Links Importantes' },
     { key: '5', label: 'Editais Abertos' },
-    { key: '6', label: 'RU' },
+    { key: '6', label: 'RU (Indisponível no momento)' },
     { key: '7', label: 'Suporte' }
   ],
   footer: '_Comandos: !ping, !help_'

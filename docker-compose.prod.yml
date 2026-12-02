@@ -66,6 +66,7 @@ services:
     volumes:
       - firabot_auth:/app/auth
       - ./documentos:/app/documentos:ro
+      - ./logs:/app/logs
     networks:
       - firabot_private
       - firabot_outbound

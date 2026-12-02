@@ -30,6 +30,9 @@ const numericEnvironment = [
   ['DOCUMENT_MAX_SIZE_MB', 1, Number.MAX_SAFE_INTEGER],
   ['SUPPORT_TICKET_RETENTION_DAYS', 0, Number.MAX_SAFE_INTEGER],
   ['LOG_RETENTION_DAYS', 0, Number.MAX_SAFE_INTEGER],
+  ['LOG_MAX_SIZE_MB', 1, 500],
+  ['ALERT_EMAIL_COOLDOWN_MINUTES', 0, 10080],
+  ['SMTP_PORT', 1, 65535],
   ['NOTICES_SYNC_INTERVAL_MINUTES', 0, 10080],
   ['DB_PORT', 1, 65535]
 ] as const
@@ -52,6 +55,8 @@ export const config = {
   documentsBasePath: process.env.DOCUMENTS_DIR || process.env.DOCUMENTS_BASE_PATH || './documentos',
   debug: toBoolean(process.env.DEBUG_MODE),
   logLevel: process.env.LOG_LEVEL || 'info',
+  logFilePath: process.env.LOG_FILE_PATH?.trim() || '',
+  logMaxSizeMb: toInteger(process.env.LOG_MAX_SIZE_MB, 5, 1, 500),
   ignoreOldMessages: process.env.IGNORE_OLD_MESSAGES ? toBoolean(process.env.IGNORE_OLD_MESSAGES) : true,
   ignoreGroups: process.env.IGNORE_GROUPS ? toBoolean(process.env.IGNORE_GROUPS) : true,
   messageStartGraceSeconds: toInteger(process.env.MESSAGE_START_GRACE_SECONDS, 0),
@@ -64,6 +69,16 @@ export const config = {
   logRetentionDays: toInteger(process.env.LOG_RETENTION_DAYS, 0),
   noticesSyncIntervalMinutes: toInteger(process.env.NOTICES_SYNC_INTERVAL_MINUTES, 360, 0, 10080),
   adminNumbers: toList(process.env.ADMIN_NUMBERS),
+  alertEmailTo: toList(process.env.ALERT_EMAIL_TO),
+  alertEmailCooldownMinutes: toInteger(process.env.ALERT_EMAIL_COOLDOWN_MINUTES, 15, 0, 10080),
+  smtp: {
+    host: process.env.SMTP_HOST?.trim() || '',
+    port: toInteger(process.env.SMTP_PORT, 587, 1, 65535),
+    secure: toBoolean(process.env.SMTP_SECURE),
+    user: process.env.SMTP_USER?.trim() || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || ''
+  },
   database: {
     host: process.env.DB_HOST,
     port: toInteger(process.env.DB_PORT, 3306, 1, 65535),

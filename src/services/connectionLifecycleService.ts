@@ -9,7 +9,11 @@ interface PreparedConnection {
 }
 export interface ConnectionLifecycleDependencies {
   prepare: () => Promise<PreparedConnection>
-  handleMessage: (socket: WASocket, event: BaileysEventMap['messages.upsert'], context: { startedAt: number }) => Promise<void>
+  handleMessage: (
+    socket: WASocket,
+    event: BaileysEventMap['messages.upsert'],
+    context: { startedAt: number }
+  ) => Promise<void>
   setStatus: (status: WhatsAppStatus) => void
   onEvent: (event: LifecycleEvent, context?: Record<string, unknown>) => void
   onError: (message: string, error: unknown) => void
@@ -27,7 +31,7 @@ export function createConnectionLifecycle(
   dependencies: ConnectionLifecycleDependencies
 ) {
   const setTimer = dependencies.setTimer ?? ((callback, delayMs) => setTimeout(callback, delayMs))
-  const clearTimer = dependencies.clearTimer ?? (handle => clearTimeout(handle as NodeJS.Timeout))
+  const clearTimer = dependencies.clearTimer ?? ((handle) => clearTimeout(handle as NodeJS.Timeout))
   const pending = new Set<Promise<void>>()
   let active: { socket: WASocket; detach: () => void } | null = null
   let starting: Promise<void> | null = null
@@ -42,14 +46,18 @@ export function createConnectionLifecycle(
     timer = null
   }
   const endSocket = (socket: WASocket) => {
-    try { socket.end(undefined) } catch (error) {
+    try {
+      socket.end(undefined)
+    } catch (error) {
       dependencies.onError('Falha ao encerrar socket do WhatsApp', error)
     }
   }
   const track = (action: () => Promise<void>, message: string) => {
-    const work = Promise.resolve().then(action).catch(error => {
-      dependencies.onError(message, error)
-    })
+    const work = Promise.resolve()
+      .then(action)
+      .catch((error) => {
+        dependencies.onError(message, error)
+      })
     pending.add(work)
     void work.then(() => pending.delete(work))
     return work
@@ -81,6 +89,12 @@ export function createConnectionLifecycle(
           const { connection, qr, lastDisconnect } = update
           if (connection === 'close') {
             const decision = getReconnectDecision(lastDisconnect?.error, options.loggedOutReason)
+            const reasonDetail =
+              lastDisconnect?.error instanceof Error
+                ? `${lastDisconnect.error.name}: ${lastDisconnect.error.message}`
+                : lastDisconnect?.error
+                  ? String(lastDisconnect.error)
+                  : undefined
             active!.detach()
             active = null
             generation++
@@ -89,9 +103,13 @@ export function createConnectionLifecycle(
             if (!decision.shouldReconnect) {
               stopped = true
               cancelRetry()
-              dependencies.onEvent('BOT_LOGGED_OUT', { reason: decision.reason })
+              dependencies.onEvent('BOT_LOGGED_OUT', { reason: decision.reason, reasonDetail })
             } else {
-              dependencies.onEvent('BOT_RECONNECTING', { reason: decision.reason, reconnectDelayMs: options.reconnectDelayMs })
+              dependencies.onEvent('BOT_RECONNECTING', {
+                reason: decision.reason,
+                reasonDetail,
+                reconnectDelayMs: options.reconnectDelayMs
+              })
               scheduleRetry()
             }
             return
@@ -139,7 +157,9 @@ export function createConnectionLifecycle(
         dependencies.onError('Erro ao iniciar conexao com o WhatsApp; nova tentativa agendada', error)
         scheduleRetry()
       }
-    })().finally(() => { starting = null })
+    })().finally(() => {
+      starting = null
+    })
     return starting
   }
 
@@ -182,7 +202,7 @@ export function createGracefulShutdown(dependencies: ShutdownDependencies) {
   return () => {
     if (shutdown) return shutdown
     const setTimer = dependencies.setTimer ?? ((callback, delayMs) => setTimeout(callback, delayMs))
-    const clearTimer = dependencies.clearTimer ?? (handle => clearTimeout(handle as NodeJS.Timeout))
+    const clearTimer = dependencies.clearTimer ?? ((handle) => clearTimeout(handle as NodeJS.Timeout))
     const timer = setTimer(dependencies.onTimeout, dependencies.timeoutMs ?? 15_000)
     shutdown = (async () => {
       const results = await Promise.allSettled([
@@ -190,10 +210,18 @@ export function createGracefulShutdown(dependencies: ShutdownDependencies) {
         Promise.resolve().then(dependencies.stopBot)
       ])
       const reportError = (error: unknown) => {
-        try { dependencies.onError(error) } catch { /* cleanup must continue if logging also fails */ }
+        try {
+          dependencies.onError(error)
+        } catch {
+          /* cleanup must continue if logging also fails */
+        }
       }
       for (const result of results) if (result.status === 'rejected') reportError(result.reason)
-      try { await dependencies.closeDatabase() } catch (error) { reportError(error) }
+      try {
+        await dependencies.closeDatabase()
+      } catch (error) {
+        reportError(error)
+      }
     })().finally(() => clearTimer(timer))
     return shutdown
   }

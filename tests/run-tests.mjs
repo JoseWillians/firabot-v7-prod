@@ -2129,6 +2129,111 @@ await runAsyncTest(
   }
 )
 
+await runAsyncTest('serviço de log em arquivo rotativo grava JSONL e rotaciona ao atingir limite', async () => {
+  const { appendRotatingJsonLog } = await import('../dist/services/fileLogService.js')
+  const { readFile } = await import('node:fs/promises')
+  const root = await mkdtemp(path.join(os.tmpdir(), 'firabot-file-log-'))
+  try {
+    const logPath = path.join(root, 'bot-events.jsonl')
+    await appendRotatingJsonLog(logPath, { eventType: 'BOT_STARTED', message: 'A'.repeat(120) }, 150)
+    await appendRotatingJsonLog(logPath, { eventType: 'BOT_LOGGED_OUT', message: 'B'.repeat(120) }, 150)
+
+    const current = await readFile(logPath, 'utf8')
+    const rotated = await readFile(`${logPath}.1`, 'utf8')
+    assert.match(current, /BOT_LOGGED_OUT/)
+    assert.match(rotated, /BOT_STARTED/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+await runAsyncTest(
+  'serviço de alertas operacionais persiste no banco, envia email com cooldown e isola falhas',
+  async () => {
+    const { notifyOperationalAlert, resetAlertCooldowns, sanitizeAlertText } =
+      await import('../dist/services/operationalAlertService.js')
+
+    assert.equal(sanitizeAlertText('erro com password=segredo token:abc123').includes('segredo'), false)
+    assert.equal(sanitizeAlertText('erro com password=segredo token:abc123').includes('abc123'), false)
+
+    resetAlertCooldowns()
+    const saved = []
+    const sentEmails = []
+
+    const deps = {
+      emailTo: ['jwillians@acad.ifma.edu.br'],
+      smtpConfigured: true,
+      cooldownMinutes: 15,
+      saveAlert: async (record) => {
+        saved.push(record)
+      },
+      sendMail: async (mail) => {
+        sentEmails.push(mail)
+      }
+    }
+
+    await notifyOperationalAlert(
+      {
+        eventType: 'BOT_RECONNECTING',
+        severity: 'warning',
+        whatsappStatus: 'disconnected',
+        statusCode: 428,
+        message: 'WhatsApp desconectado',
+        reasonDetail: 'Connection Closed'
+      },
+      deps
+    )
+    await notifyOperationalAlert(
+      {
+        eventType: 'BOT_RECONNECTING',
+        severity: 'warning',
+        whatsappStatus: 'disconnected',
+        statusCode: 428,
+        message: 'WhatsApp desconectado',
+        reasonDetail: 'Connection Closed'
+      },
+      deps
+    )
+
+    assert.equal(saved.length, 2)
+    assert.equal(sentEmails.length, 1)
+    assert.equal(sentEmails[0].to, 'jwillians@acad.ifma.edu.br')
+    assert.match(sentEmails[0].subject, /BOT_RECONNECTING/)
+
+    await notifyOperationalAlert(
+      {
+        eventType: 'BOT_LOGGED_OUT',
+        severity: 'critical',
+        whatsappStatus: 'logged_out',
+        statusCode: 401,
+        message: 'Sessão encerrada no WhatsApp',
+        reasonDetail: 'Stream Errored (401)'
+      },
+      deps
+    )
+    assert.equal(sentEmails.length, 2)
+    assert.match(sentEmails[1].text, /401/)
+
+    await notifyOperationalAlert(
+      {
+        eventType: 'FATAL_ERROR',
+        severity: 'critical',
+        statusCode: 500,
+        message: 'Erro fatal'
+      },
+      {
+        ...deps,
+        saveAlert: async () => {
+          throw new Error('DB down')
+        },
+        sendMail: async () => {
+          throw new Error('SMTP down')
+        }
+      }
+    )
+  }
+)
+
 await import('./beta-metrics.mjs')
 await import('./catalog-policy.mjs')
 await import('./editorial-catalog-policy.mjs')

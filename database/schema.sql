@@ -359,6 +359,27 @@ CREATE TABLE IF NOT EXISTS support_tickets (
     INDEX idx_support_tickets_sector_status (sector_code, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- =========================================================
+-- 10. ALERTAS OPERACIONAIS DO BOT
+-- Registra desconexões, erros críticos e sessão encerrada (401)
+-- para exibição no painel administrativo e trilha de auditoria.
+-- =========================================================
+CREATE TABLE IF NOT EXISTS operational_alerts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    event_type VARCHAR(60) NOT NULL,
+    severity VARCHAR(20) NOT NULL DEFAULT 'error',
+    whatsapp_status VARCHAR(30) NULL,
+    status_code SMALLINT UNSIGNED NULL,
+    message VARCHAR(500) NOT NULL,
+    reason_detail VARCHAR(1000) NULL,
+    email_sent TINYINT(1) NOT NULL DEFAULT 0,
+    resolved_at TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_operational_alerts_created_at (created_at),
+    INDEX idx_operational_alerts_resolved_created (resolved_at, created_at),
+    INDEX idx_operational_alerts_event_created (event_type, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CALL add_index_if_missing('support_tickets', 'idx_support_tickets_expires_at', 'CREATE INDEX idx_support_tickets_expires_at ON support_tickets (expires_at)');
 
 INSERT INTO sectors (code, name, description, is_active) VALUES

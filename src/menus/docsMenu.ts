@@ -10,7 +10,8 @@ export const fallbackDocuments: DocumentMenuItem[] = [
     key: '1',
     label: 'Requerimento Acadêmico',
     path: './documentos/drca/requerimento-academico.pdf',
-    summary: 'Use este requerimento para solicitar serviços acadêmicos gerais junto à DRCA, como ajustes, declarações ou outros procedimentos administrativos.'
+    summary:
+      'Use este requerimento para solicitar serviços acadêmicos gerais junto à DRCA, como ajustes, declarações ou outros procedimentos administrativos.'
   },
   {
     key: '2',
@@ -22,13 +23,15 @@ export const fallbackDocuments: DocumentMenuItem[] = [
     key: '3',
     label: 'Requerimento Superior',
     path: './documentos/drca/requerimento-superior.pdf',
-    summary: 'Use este requerimento para solicitações acadêmicas de cursos superiores, como aproveitamento, declarações ou demandas de registro acadêmico.'
+    summary:
+      'Use este requerimento para solicitações acadêmicas de cursos superiores, como aproveitamento, declarações ou demandas de registro acadêmico.'
   },
   {
     key: '4',
     label: 'Termo de Desistência',
     path: './documentos/drca/termo-de-desistencia.pdf',
-    summary: 'Use este termo quando o estudante desejar formalizar a desistência do curso ou de vínculo acadêmico, conforme orientação institucional.'
+    summary:
+      'Use este termo quando o estudante desejar formalizar a desistência do curso ou de vínculo acadêmico, conforme orientação institucional.'
   }
 ]
 
@@ -44,14 +47,14 @@ export const docsCategoryMenu: MenuDefinition = {
   prompt: 'Escolha o setor dos documentos:',
   options: [
     { key: '1', label: 'Documentos DRCA' },
-    { key: '2', label: 'Documentos CAE' }
+    { key: '2', label: 'Documentos CAE (Indisponível no momento)' }
   ],
   footer: '0 - Voltar ao Menu Principal'
 }
 
 export const emptyCaeDocsMenu: MenuDefinition = {
   title: '📄 *DOCUMENTOS CAE*',
-  prompt: 'Ainda não há documentos da CAE cadastrados para envio automático.',
+  prompt: 'Ainda não há documentos da CAE cadastrados para envio automático. (Indisponível no momento)',
   options: [],
   footer: '0 - Voltar ao Menu Principal'
 }

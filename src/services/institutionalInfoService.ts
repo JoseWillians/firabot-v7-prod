@@ -2,7 +2,7 @@ import { getActiveImportantLinks } from '../functions/database.js'
 import { errorLog } from './logService.js'
 
 const defaultLibraryMessage = '📚 *Biblioteca*: https://santaines.ifma.edu.br/biblioteca/'
-const defaultRuMessage = '🍴 *RU*: Almoço das 11:30 às 13:30.'
+const defaultRuMessage = '🍴 *RU* _(Indisponível no momento)_\nAlmoço das 11:30 às 13:30.'
 
 export class LibraryUnavailableError extends Error {
   constructor() {

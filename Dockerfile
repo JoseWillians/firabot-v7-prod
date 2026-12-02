@@ -20,7 +20,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node documentos ./documentos
 
-RUN mkdir -p /app/auth /app/documentos && chown -R node:node /app
+RUN mkdir -p /app/auth /app/documentos /app/logs && chown -R node:node /app
 
 USER node
 
