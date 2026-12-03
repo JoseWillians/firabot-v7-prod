@@ -10,16 +10,29 @@ const allowedStates = new Set<UserState>([
   'docs_drca',
   'docs_cae',
   'curso',
+  'curso_superior',
+  'curso_medio',
   'curso_eng_comp',
   'curso_bach_adm',
   'curso_lic_fis',
   'curso_grad_tce',
   'curso_eng_civil',
+  'curso_medio_adm_proeja',
+  'curso_medio_edificacoes',
+  'curso_medio_eletroeletronica',
+  'curso_medio_eletromecanica',
+  'curso_medio_informatica',
+  'curso_medio_logistica',
   'links',
   'editais',
   'ru',
   'suporte',
   'suporte_confirmacao',
+  'avaliacao_1',
+  'avaliacao_2',
+  'avaliacao_3',
+  'avaliacao_4',
+  'avaliacao_5',
   'encerrado'
 ])
 interface MemoryStateRecord {
@@ -54,7 +67,7 @@ const stateDependencies = { getUserStateRecord, setUserState, botLog, debugLog, 
  * interpretar números em um fluxo desconhecido.
  */
 export function normalizeUserState(state: string | null | undefined): UserState {
-  return allowedStates.has(state as UserState) ? state as UserState : 'main'
+  return allowedStates.has(state as UserState) ? (state as UserState) : 'main'
 }
 
 export function isStateExpiredWithTtl(updatedAt: Date | null | undefined, ttlMinutes: number, now = new Date()) {
@@ -77,7 +90,10 @@ export function canSafelyRouteNumericInput(result: UserStateLookupResult) {
   return !result.requiresMenuConfirmation && (result.databaseAvailable || result.source === 'memory')
 }
 
-export async function getCurrentUserStateResult(phoneNumber: string, overrides: Partial<typeof stateDependencies> = {}): Promise<UserStateLookupResult> {
+export async function getCurrentUserStateResult(
+  phoneNumber: string,
+  overrides: Partial<typeof stateDependencies> = {}
+): Promise<UserStateLookupResult> {
   const dependencies = { ...stateDependencies, ...overrides }
   try {
     // Reconciliar primeiro: o banco recuperado pode conter um menu anterior.
@@ -134,7 +150,12 @@ export async function getCurrentUserStateResult(phoneNumber: string, overrides: 
       fallback: fallbackState || 'main'
     })
     return fallbackState
-      ? { state: fallbackState, source: 'memory', databaseAvailable: false, ...(fallback?.requiresMenuConfirmation ? { requiresMenuConfirmation: true } : {}) }
+      ? {
+          state: fallbackState,
+          source: 'memory',
+          databaseAvailable: false,
+          ...(fallback?.requiresMenuConfirmation ? { requiresMenuConfirmation: true } : {})
+        }
       : { state: 'main', source: 'default', databaseAvailable: false }
   }
 }
@@ -143,7 +164,11 @@ export async function getCurrentUserState(phoneNumber: string): Promise<UserStat
   return (await getCurrentUserStateResult(phoneNumber)).state
 }
 
-export async function updateUserState(phoneNumber: string, state: UserState, overrides: Partial<typeof stateDependencies> = {}): Promise<UserState> {
+export async function updateUserState(
+  phoneNumber: string,
+  state: UserState,
+  overrides: Partial<typeof stateDependencies> = {}
+): Promise<UserState> {
   const dependencies = { ...stateDependencies, ...overrides }
   const record: MemoryStateRecord = { state, updatedAt: new Date(), pending: true }
   rememberState(phoneNumber, record)
@@ -152,7 +177,12 @@ export async function updateUserState(phoneNumber: string, state: UserState, ove
     await dependencies.setUserState(phoneNumber, state)
     if (memoryStates.get(phoneNumber) === record) record.pending = false
   } catch (error) {
-    dependencies.errorLog('DATABASE_ERROR', 'Erro ao salvar estado do usuário no banco; sincronizacao pendente', error, { user: phoneNumber, state })
+    dependencies.errorLog(
+      'DATABASE_ERROR',
+      'Erro ao salvar estado do usuário no banco; sincronizacao pendente',
+      error,
+      { user: phoneNumber, state }
+    )
   }
 
   return state

@@ -1,6 +1,12 @@
 import { MenuDefinition, UserState } from '../menus/types.js'
 import { mainMenu } from '../menus/mainMenu.js'
-import { courseMenu, engineeringComputerPpcMenu, formatPpcMenuDefinition } from '../menus/courseMenu.js'
+import {
+  courseLevelMenu,
+  engineeringComputerPpcMenu,
+  formatPpcMenuDefinition,
+  medioCourseMenu,
+  superiorCourseMenu
+} from '../menus/courseMenu.js'
 
 /**
  * Renderiza menus declarativos em texto de WhatsApp.
@@ -8,7 +14,7 @@ import { courseMenu, engineeringComputerPpcMenu, formatPpcMenuDefinition } from 
  * trocar labels/opções sem mexer na lógica de navegação.
  */
 export function formatMenu(menu: MenuDefinition): string {
-  const options = menu.options.map(option => `${option.key} - ${option.label}`).join('\n')
+  const options = menu.options.map((option) => `${option.key} - ${option.label}`).join('\n')
   return `${menu.title}\n\n${menu.prompt}\n\n${options}${menu.footer ? `\n\n${menu.footer}` : ''}`
 }
 
@@ -17,7 +23,15 @@ export function formatMainMenu() {
 }
 
 export function formatCourseMenu() {
-  return formatMenu(courseMenu)
+  return formatMenu(courseLevelMenu)
+}
+
+export function formatSuperiorCourseMenu() {
+  return formatMenu(superiorCourseMenu)
+}
+
+export function formatMedioCourseMenu() {
+  return formatMenu(medioCourseMenu)
 }
 
 export function formatEngineeringComputerPpcMenu() {
@@ -36,17 +50,30 @@ export function getMenuNameByState(state: UserState) {
     docs: 'menu de documentos',
     docs_drca: 'menu de documentos DRCA',
     docs_cae: 'menu de documentos CAE',
-    curso: 'menu de curso',
+    curso: 'menu de nível de ensino (PPC)',
+    curso_superior: 'menu de cursos superiores',
+    curso_medio: 'menu de cursos técnicos / ensino médio',
     curso_eng_comp: 'menu de PPC de Engenharia de Computação',
     curso_bach_adm: 'menu de PPC de Administração',
     curso_lic_fis: 'menu de PPC de Licenciatura em Física',
     curso_grad_tce: 'menu de PPC de Tecnologia em Construção de Edifícios',
     curso_eng_civil: 'menu de PPC de Engenharia Civil',
+    curso_medio_adm_proeja: 'menu de PPC de Administração (PROEJA)',
+    curso_medio_edificacoes: 'menu de PPC de Técnico em Edificações',
+    curso_medio_eletroeletronica: 'menu de PPC de Técnico em Eletroeletrônica',
+    curso_medio_eletromecanica: 'menu de PPC de Técnico em Eletromecânica',
+    curso_medio_informatica: 'menu de PPC de Técnico em Informática',
+    curso_medio_logistica: 'menu de PPC de Técnico em Logística',
     links: 'menu de links importantes',
     editais: 'menu de editais abertos',
     ru: 'menu do RU',
     suporte: 'fluxo de suporte',
     suporte_confirmacao: 'confirmação de suporte',
+    avaliacao_1: 'avaliação beta (1/5)',
+    avaliacao_2: 'avaliação beta (2/5)',
+    avaliacao_3: 'avaliação beta (3/5)',
+    avaliacao_4: 'avaliação beta (4/5)',
+    avaliacao_5: 'avaliação beta (5/5)',
     encerrado: 'atendimento encerrado'
   }
 

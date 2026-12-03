@@ -32,6 +32,7 @@ const numericEnvironment = [
   ['LOG_RETENTION_DAYS', 0, Number.MAX_SAFE_INTEGER],
   ['LOG_MAX_SIZE_MB', 1, 500],
   ['ALERT_EMAIL_COOLDOWN_MINUTES', 0, 10080],
+  ['SURVEY_INACTIVITY_MS', 0, maxNodeTimerDelayMs],
   ['SMTP_PORT', 1, 65535],
   ['NOTICES_SYNC_INTERVAL_MINUTES', 0, 10080],
   ['DB_PORT', 1, 65535]
@@ -67,6 +68,8 @@ export const config = {
   documentMaxSizeMb: toInteger(process.env.DOCUMENT_MAX_SIZE_MB, 25, 1),
   supportTicketRetentionDays: toInteger(process.env.SUPPORT_TICKET_RETENTION_DAYS, 0),
   logRetentionDays: toInteger(process.env.LOG_RETENTION_DAYS, 0),
+  surveyInactivityMs: toInteger(process.env.SURVEY_INACTIVITY_MS, 180_000, 0, maxNodeTimerDelayMs),
+  surveyResultsFilePath: process.env.SURVEY_RESULTS_FILE_PATH?.trim() || './logs/avaliacoes-beta.json',
   noticesSyncIntervalMinutes: toInteger(process.env.NOTICES_SYNC_INTERVAL_MINUTES, 360, 0, 10080),
   adminNumbers: toList(process.env.ADMIN_NUMBERS),
   alertEmailTo: toList(process.env.ALERT_EMAIL_TO),

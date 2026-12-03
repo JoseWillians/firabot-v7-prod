@@ -152,6 +152,7 @@ function createCommandDependencies(overrides = {}) {
       ensureCommandsReady: async () => {},
       sendEnd: async (...args) => events.push({ type: 'end', args }),
       sendStart: async (...args) => events.push({ type: 'start', args }),
+      startSurvey: async (...args) => events.push({ type: 'start-survey', args }),
       authorizeAdmin: async () => ({
         authorized: true,
         source: 'message',
@@ -203,7 +204,11 @@ function createMessageDependencies(overrides = {}) {
       handleMenuOption: async (...args) => events.push({ type: 'menu-option', args }),
       handleMainOption: async (...args) => events.push({ type: 'main-option', args }),
       handleSupport: async (...args) => events.push({ type: 'support', args }),
+      startSurvey: async (...args) => events.push({ type: 'start-survey', args }),
+      handleSurveyAnswer: async (...args) => events.push({ type: 'survey-answer', args }),
       cancelFollowUp: (...args) => events.push({ type: 'cancel-follow-up', args }),
+      cancelSurveyTimer: (...args) => events.push({ type: 'cancel-survey-timer', args }),
+      scheduleSurveyTimer: (...args) => events.push({ type: 'schedule-survey-timer', args }),
       sendEnd: async (...args) => events.push({ type: 'end', args }),
       sendMain: async (...args) => events.push({ type: 'main', args }),
       sendStart: async (...args) => events.push({ type: 'start', args }),
@@ -238,6 +243,7 @@ function createMenuDependencies(overrides = {}) {
       handleDocsCategory: record('docs'),
       handleDrcaDocs: record('docs-drca'),
       handleCaeDocs: record('docs-cae'),
+      handleCourseLevel: record('course-level'),
       handleCourseSelection: record('course'),
       handlePpcDocument: record('ppc'),
       handleMainOption: record('main-option'),
@@ -429,7 +435,7 @@ await runAsyncTest('dispatcher encaminha encerramento e aliases de início sem c
 
   assert.deepEqual(
     fixture.events.map((event) => event.type),
-    ['end', 'start']
+    ['start-survey', 'start']
   )
   assert.equal(fixture.events[1].args[3], 'Início: !menu')
   assert.equal(commandLookups, 0)
@@ -686,9 +692,10 @@ await runAsyncTest('message handler continua após falha de identidade e isola f
 await runAsyncTest('message handler roteia comandos, conversa, suporte, números e fallback', async () => {
   const scenarios = [
     { body: '!ping', expected: 'command' },
-    { body: 'encerrar', expected: 'end' },
+    { body: 'encerrar', expected: 'start-survey' },
     { body: 'oi', expected: 'start' },
-    { body: 'terminar conversa', expected: 'end' },
+    { body: 'terminar conversa', expected: 'start-survey' },
+    { body: '2', state: 'avaliacao_1', expected: 'survey-answer' },
     { body: 'voltar ao menu', expected: 'main' },
     { body: 'documentos', expected: 'main-option', option: '2' },
     { body: 'ppc', expected: 'main-option', option: '3' },
@@ -786,7 +793,9 @@ await runAsyncTest('menu option handler cobre retorno, estado informativo e toda
     { state: 'docs', expected: 'docs' },
     { state: 'docs_drca', expected: 'docs-drca' },
     { state: 'docs_cae', expected: 'docs-cae' },
-    { state: 'curso', expected: 'course' },
+    { state: 'curso', expected: 'course-level' },
+    { state: 'curso_superior', expected: 'course' },
+    { state: 'curso_medio', expected: 'course' },
     { state: 'curso_eng_comp', expected: 'ppc' },
     { state: 'main', expected: 'main-option' }
   ]
@@ -999,10 +1008,10 @@ await runAsyncTest('fluxo documental propaga falha de consulta sem registrar suc
   assert.deepEqual(fixture.events, [])
 })
 
-await runAsyncTest('seleção de curso cobre os cinco cursos e opção inválida', async () => {
-  const expectedStates = ['curso_eng_comp', 'curso_bach_adm', 'curso_lic_fis', 'curso_grad_tce', 'curso_eng_civil']
+await runAsyncTest('seleção de curso cobre Ensino Superior, Ensino Médio e opção inválida', async () => {
+  const superiorStates = ['curso_eng_comp', 'curso_bach_adm', 'curso_lic_fis', 'curso_grad_tce', 'curso_eng_civil']
 
-  for (const [index, expectedState] of expectedStates.entries()) {
+  for (const [index, expectedState] of superiorStates.entries()) {
     const fixture = createCourseFlowDependencies()
     const { sock, messages } = createFakeSocket()
     await processCourseSelectionOption(
@@ -1010,7 +1019,7 @@ await runAsyncTest('seleção de curso cobre os cinco cursos e opção inválida
       'user@s.whatsapp.net',
       'Aluno',
       String(index + 1),
-      'curso',
+      'curso_superior',
       fixture.dependencies
     )
 
@@ -1022,6 +1031,31 @@ await runAsyncTest('seleção de curso cobre os cinco cursos e opção inválida
     assert.equal(fixture.events[0].state, expectedState)
   }
 
+  const medioStates = [
+    'curso_medio_adm_proeja',
+    'curso_medio_edificacoes',
+    'curso_medio_eletroeletronica',
+    'curso_medio_eletromecanica',
+    'curso_medio_informatica',
+    'curso_medio_logistica'
+  ]
+
+  for (const [index, expectedState] of medioStates.entries()) {
+    const fixture = createCourseFlowDependencies()
+    const { sock, messages } = createFakeSocket()
+    await processCourseSelectionOption(
+      sock,
+      'user@s.whatsapp.net',
+      'Aluno',
+      String(index + 1),
+      'curso_medio',
+      fixture.dependencies
+    )
+
+    assert.match(messages[0].content.text, /PPC/)
+    assert.equal(fixture.events[0].state, expectedState)
+  }
+
   const invalid = createCourseFlowDependencies()
   const invalidSocket = createFakeSocket()
   await processCourseSelectionOption(
@@ -1029,7 +1063,7 @@ await runAsyncTest('seleção de curso cobre os cinco cursos e opção inválida
     'user@s.whatsapp.net',
     'Aluno',
     '9',
-    'curso',
+    'curso_superior',
     invalid.dependencies
   )
   assert.match(invalidSocket.messages[0].content.text, /1 - Engenharia de Computação/)
@@ -1356,11 +1390,8 @@ runTest('menu principal segue o novo modelo numerado sem opção zero', () => {
 
 runTest('menu de PPC lista cursos com documentos cadastrados', () => {
   const menu = formatCourseMenu()
-  assert.match(menu, /1 - Engenharia de Computação/)
-  assert.match(menu, /2 - Bacharelado em Administração/)
-  assert.match(menu, /3 - Licenciatura em Física/)
-  assert.match(menu, /4 - Tecnologia em Construção de Edifícios/)
-  assert.match(menu, /5 - Engenharia Civil/)
+  assert.match(menu, /1 - Ensino Superior/)
+  assert.match(menu, /2 - Ensino Médio \/ Técnico/)
   assert.match(menu, /0 - Voltar ao Menu Principal/)
 })
 
@@ -2231,6 +2262,112 @@ await runAsyncTest(
         }
       }
     )
+  }
+)
+
+await runAsyncTest(
+  'questionário beta conduz 5 perguntas uma a uma, salva JSON formatado e encerra ao final',
+  async () => {
+    const { handleBetaSurveyAnswer, startBetaSurvey } = await import('../dist/flows/betaSurveyFlow.js')
+    const { resetSurveyStateForTests, scheduleSurveyInactivityTimer, stopPendingSurveyTimers } =
+      await import('../dist/services/betaSurveyService.js')
+    const { processCourseLevelOption } = await import('../dist/flows/courseFlow.js')
+    const { readFile } = await import('node:fs/promises')
+
+    resetSurveyStateForTests()
+    const root = await mkdtemp(path.join(os.tmpdir(), 'firabot-survey-'))
+    try {
+      const resultsFile = path.join(root, 'avaliacoes-beta.json')
+      const { sock, messages } = createFakeSocket()
+      let currentState = 'main'
+      let ended = 0
+
+      const deps = {
+        resultsFilePath: resultsFile,
+        setState: async (_jid, next) => {
+          currentState = next
+          return next
+        },
+        writeBotLog: () => {},
+        writeErrorLog: () => {},
+        writeUserLog: async () => {},
+        sendEnd: async () => {
+          ended += 1
+          currentState = 'encerrado'
+        }
+      }
+
+      await startBetaSurvey(sock, 'beta@s.whatsapp.net', 'Testador', 'main', 'encerrar', deps)
+      assert.equal(currentState, 'avaliacao_1')
+      assert.match(messages.at(-1).content.text, /Avaliação rápida \(1\/5\)/)
+
+      // Entrada inválida mantém na pergunta 1/5
+      await handleBetaSurveyAnswer(sock, 'beta@s.whatsapp.net', 'Testador', '9', currentState, deps)
+      assert.equal(currentState, 'avaliacao_1')
+      assert.match(messages.at(-1).content.text, /responda digitando \*1\*, \*2\* ou \*3\*/i)
+
+      // Responde 1..4 uma a uma
+      await handleBetaSurveyAnswer(sock, 'beta@s.whatsapp.net', 'Testador', '1', currentState, deps)
+      assert.equal(currentState, 'avaliacao_2')
+      assert.match(messages.at(-1).content.text, /Avaliação rápida \(2\/5\)/)
+
+      await handleBetaSurveyAnswer(sock, 'beta@s.whatsapp.net', 'Testador', '1', currentState, deps)
+      assert.equal(currentState, 'avaliacao_3')
+      assert.match(messages.at(-1).content.text, /Avaliação rápida \(3\/5\)/)
+
+      await handleBetaSurveyAnswer(sock, 'beta@s.whatsapp.net', 'Testador', '2', currentState, deps)
+      assert.equal(currentState, 'avaliacao_4')
+      assert.match(messages.at(-1).content.text, /Avaliação rápida \(4\/5\)/)
+
+      await handleBetaSurveyAnswer(sock, 'beta@s.whatsapp.net', 'Testador', '1', currentState, deps)
+      assert.equal(currentState, 'avaliacao_5')
+      assert.match(messages.at(-1).content.text, /Avaliação rápida \(5\/5\)/)
+
+      // Responde pergunta 5 e encerra
+      await handleBetaSurveyAnswer(
+        sock,
+        'beta@s.whatsapp.net',
+        'Testador',
+        'Ficou ótimo com Ensino Médio!',
+        currentState,
+        deps
+      )
+      assert.equal(currentState, 'encerrado')
+      assert.equal(ended, 1)
+
+      const savedJson = JSON.parse(await readFile(resultsFile, 'utf8'))
+      assert.equal(savedJson.length, 1)
+      assert.equal(savedJson[0].trigger, 'encerrar')
+      assert.equal(savedJson[0].answers.facilidadeNavegacao.label, 'Muito fácil')
+      assert.equal(savedJson[0].answers.velocidadeEntrega.code, '2')
+      assert.equal(savedJson[0].sugestao, 'Ficou ótimo com Ensino Médio!')
+
+      // Disparo por inatividade (simulado com delay curto)
+      let inactivityFired = false
+      scheduleSurveyInactivityTimer('inativo@s.whatsapp.net', 15, async () => {
+        inactivityFired = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 45))
+      assert.equal(inactivityFired, true)
+      await stopPendingSurveyTimers()
+      resetSurveyStateForTests()
+
+      // Nível de ensino PPC (Superior / Médio)
+      const levelFixture = createCourseFlowDependencies()
+      const levelSock = createFakeSocket()
+      await processCourseLevelOption(
+        levelSock.sock,
+        'u@s.whatsapp.net',
+        'Aluno',
+        '2',
+        'curso',
+        levelFixture.dependencies
+      )
+      assert.equal(levelFixture.events[0].state, 'curso_medio')
+      assert.match(levelSock.messages[0].content.text, /Técnico em Informática/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   }
 )
 

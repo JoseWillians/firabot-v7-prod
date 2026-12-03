@@ -11,6 +11,13 @@ import {
 } from '../flows/conversationFlow.js'
 import { processMainOption } from '../flows/mainMenuFlow.js'
 import { handleSupportMessage } from '../flows/supportFlow.js'
+import { handleBetaSurveyAnswer, startBetaSurvey } from '../flows/betaSurveyFlow.js'
+import {
+  cancelSurveyInactivityTimer,
+  clearSurveyDraft,
+  isSurveyState,
+  scheduleSurveyInactivityTimer
+} from '../services/betaSurveyService.js'
 import { canSafelyRouteNumericInput, getCurrentUserStateResult, updateUserState } from '../services/userStateService.js'
 import { botLog, debugLog, errorLog, registerUserLog, runWithLogContext } from '../services/logService.js'
 import { canRespondToUser } from '../services/spamGuardService.js'
@@ -33,6 +40,7 @@ export interface MessageHandlerOptions {
   startedAt: number
   ignoreGroups?: boolean
   messageDedupTtlMs?: number
+  surveyInactivityMs?: number
 }
 
 export interface MessageHandlerDependencies {
@@ -46,7 +54,11 @@ export interface MessageHandlerDependencies {
   handleMenuOption: typeof processMenuOption
   handleMainOption: typeof processMainOption
   handleSupport: typeof handleSupportMessage
+  startSurvey: typeof startBetaSurvey
+  handleSurveyAnswer: typeof handleBetaSurveyAnswer
   cancelFollowUp: typeof cancelPendingFollowUp
+  cancelSurveyTimer: typeof cancelSurveyInactivityTimer
+  scheduleSurveyTimer: typeof scheduleSurveyInactivityTimer
   sendEnd: typeof sendEndFlow
   sendMain: typeof sendMainMenu
   sendStart: typeof sendStartFlow
@@ -71,7 +83,11 @@ const defaultDependencies: MessageHandlerDependencies = {
   handleMenuOption: processMenuOption,
   handleMainOption: processMainOption,
   handleSupport: handleSupportMessage,
+  startSurvey: startBetaSurvey,
+  handleSurveyAnswer: handleBetaSurveyAnswer,
   cancelFollowUp: cancelPendingFollowUp,
+  cancelSurveyTimer: cancelSurveyInactivityTimer,
+  scheduleSurveyTimer: scheduleSurveyInactivityTimer,
   sendEnd: sendEndFlow,
   sendMain: sendMainMenu,
   sendStart: sendStartFlow,
@@ -183,6 +199,7 @@ async function handleMessage(
 
   if (!body) return
   dependencies.cancelFollowUp(userJid)
+  dependencies.cancelSurveyTimer(userJid)
 
   try {
     await dependencies.upsertIdentity(userJid, userName, getMessageJidCandidates(msg))
@@ -208,8 +225,24 @@ async function handleMessage(
     return
   }
 
+  const scheduleInactivityIfActive = () => {
+    const inactivityMs = options.surveyInactivityMs ?? config.surveyInactivityMs
+    if (inactivityMs <= 0) return
+    dependencies.scheduleSurveyTimer(userJid, inactivityMs, async () => {
+      await runInConversationQueue(getConversationQueueKey(msg), async () => {
+        const latest = await dependencies.getUserState(userJid)
+        if (latest.state === 'encerrado' || isSurveyState(latest.state)) return
+        await dependencies.startSurvey(sock, userJid, userName, latest.state, 'inactivity_3m')
+      })
+    })
+  }
+
   if (body.trim().toLowerCase() === 'encerrar') {
-    await dependencies.sendEnd(sock, userJid, userName, currentState)
+    if (currentState === 'encerrado' || isSurveyState(currentState)) {
+      await dependencies.sendEnd(sock, userJid, userName, currentState)
+    } else {
+      await dependencies.startSurvey(sock, userJid, userName, currentState, 'encerrar')
+    }
     return
   }
 
@@ -223,13 +256,24 @@ async function handleMessage(
   }
 
   if (isGreetingOrStartMessage(body)) {
+    clearSurveyDraft(userJid)
     await dependencies.sendStart(sock, userJid, userName, `Início: ${body}`)
+    scheduleInactivityIfActive()
     return
   }
 
   const intent = detectConversationIntent(body)
   if (intent === 'end') {
-    await dependencies.sendEnd(sock, userJid, userName, currentState)
+    if (currentState === 'encerrado' || isSurveyState(currentState)) {
+      await dependencies.sendEnd(sock, userJid, userName, currentState)
+    } else {
+      await dependencies.startSurvey(sock, userJid, userName, currentState, 'encerrar')
+    }
+    return
+  }
+
+  if (isSurveyState(currentState)) {
+    await dependencies.handleSurveyAnswer(sock, userJid, userName, body, currentState)
     return
   }
 
@@ -249,6 +293,7 @@ async function handleMessage(
         success: true
       }
     )
+    scheduleInactivityIfActive()
     return
   }
 
@@ -261,6 +306,7 @@ async function handleMessage(
       mainOptionByIntent[intent as keyof typeof mainOptionByIntent],
       currentState
     )
+    scheduleInactivityIfActive()
     return
   }
 
@@ -270,6 +316,7 @@ async function handleMessage(
     })
     await dependencies.sendMain(sock, userJid)
     await dependencies.updateState(userJid, 'main')
+    scheduleInactivityIfActive()
     return
   }
 
@@ -302,11 +349,13 @@ async function handleMessage(
 
   if (shouldCaptureSupportMessage(currentState, body)) {
     await dependencies.handleSupport(sock, userJid, userName, body, currentState)
+    scheduleInactivityIfActive()
     return
   }
 
   if (isNumericOption(body)) {
     await dependencies.handleMenuOption(sock, userJid, userName, body, currentState)
+    scheduleInactivityIfActive()
     return
   }
 
@@ -319,4 +368,7 @@ async function handleMessage(
     'INVALID_OPTION',
     { stateBefore: currentState, success: false }
   )
+  if (currentState !== 'encerrado') {
+    scheduleInactivityIfActive()
+  }
 }

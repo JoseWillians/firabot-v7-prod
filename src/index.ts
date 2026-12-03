@@ -5,6 +5,7 @@ import { checkDatabaseConnection, closeDatabasePool } from './functions/database
 import { setDatabaseStatus, setRuntimeStartedAt } from './services/runtimeStatusService.js'
 import { technicalErrorLog } from './services/technicalLogger.js'
 import { stopPendingFollowUps } from './flows/conversationFlow.js'
+import { stopPendingSurveyTimers } from './services/betaSurveyService.js'
 import { startNoticesAutoSync, stopNoticesAutoSync } from './services/ifmaNoticesSyncService.js'
 import { createGracefulShutdown } from './services/connectionLifecycleService.js'
 import { notifyOperationalAlert, sanitizeAlertText } from './services/operationalAlertService.js'
@@ -13,7 +14,7 @@ import { BotResultCode } from './types/resultCode.js'
 const shutdown = createGracefulShutdown({
   stopBot,
   stopFollowUps: async () => {
-    await Promise.allSettled([stopPendingFollowUps(), stopNoticesAutoSync()])
+    await Promise.allSettled([stopPendingFollowUps(), stopPendingSurveyTimers(), stopNoticesAutoSync()])
   },
   closeDatabase: closeDatabasePool,
   onError: (error) => {

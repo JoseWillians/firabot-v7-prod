@@ -5,6 +5,8 @@ import { fileURLToPath } from 'url'
 import { Command } from '../interfaces/Command.js'
 import { UserState } from '../menus/types.js'
 import { sendEndFlow, sendStartFlow } from '../flows/conversationFlow.js'
+import { startBetaSurvey } from '../flows/betaSurveyFlow.js'
+import { isSurveyState } from '../services/betaSurveyService.js'
 import { botLog, errorLog, registerUserLog } from '../services/logService.js'
 import { getAdminCommandDenial, resolveAdminAuthorization } from '../services/adminAuthService.js'
 import { getJidDomain } from '../services/userIdentityService.js'
@@ -18,7 +20,7 @@ const loadCommands = async () => {
   if (!fs.existsSync(commandsPath)) return
 
   commands.clear()
-  const files = fs.readdirSync(commandsPath).filter(file => file.endsWith('.ts') || file.endsWith('.js'))
+  const files = fs.readdirSync(commandsPath).filter((file) => file.endsWith('.ts') || file.endsWith('.js'))
   for (const file of files) {
     const { default: cmd } = await import(`../commands/${file}`)
     if (cmd?.name) {
@@ -28,7 +30,7 @@ const loadCommands = async () => {
   }
 }
 
-const commandsReady = loadCommands().catch(error => {
+const commandsReady = loadCommands().catch((error) => {
   errorLog('UNKNOWN_ERROR', 'Erro ao carregar comandos', error)
 })
 
@@ -37,6 +39,7 @@ export interface ProcessCommandDependencies {
   ensureCommandsReady: () => Promise<void>
   sendEnd: typeof sendEndFlow
   sendStart: typeof sendStartFlow
+  startSurvey: typeof startBetaSurvey
   authorizeAdmin: typeof resolveAdminAuthorization
   getAdminDenial: typeof getAdminCommandDenial
   writeTechnicalLog: typeof botLog
@@ -49,6 +52,7 @@ const defaultDependencies: ProcessCommandDependencies = {
   ensureCommandsReady: () => commandsReady,
   sendEnd: sendEndFlow,
   sendStart: sendStartFlow,
+  startSurvey: startBetaSurvey,
   authorizeAdmin: resolveAdminAuthorization,
   getAdminDenial: getAdminCommandDenial,
   writeTechnicalLog: botLog,
@@ -68,7 +72,16 @@ export async function processCommand(
   const dependencies = { ...defaultDependencies, ...dependencyOverrides }
 
   if (body.toLowerCase() === '!encerrar') {
-    await dependencies.sendEnd(sock, userJid, userName, currentState)
+    if (currentState === 'encerrado' || isSurveyState(currentState)) {
+      await dependencies.sendEnd(sock, userJid, userName, currentState)
+    } else {
+      await dependencies.startSurvey(sock, userJid, userName, currentState, 'encerrar')
+    }
+    return
+  }
+
+  if (body.toLowerCase() === '!avaliar') {
+    await dependencies.startSurvey(sock, userJid, userName, currentState, 'command')
     return
   }
 
@@ -86,9 +99,7 @@ export async function processCommand(
   if (commandName && dependencies.commandRegistry.has(commandName)) {
     const command = dependencies.commandRegistry.get(commandName)
 
-    const adminAuthorization = command?.adminOnly
-      ? await dependencies.authorizeAdmin(sock, msg)
-      : null
+    const adminAuthorization = command?.adminOnly ? await dependencies.authorizeAdmin(sock, msg) : null
 
     if (command?.adminOnly && !adminAuthorization?.authorized) {
       const denial = dependencies.getAdminDenial()
@@ -105,11 +116,18 @@ export async function processCommand(
         stateBefore: currentState,
         resultCode: denial.code
       })
-      await dependencies.writeUserLog(userJid, userName, `Comando restrito negado: !${commandName}`, currentState, 'COMMAND_DENIED', {
-        command: commandName,
-        success: false,
-        resultCode: denial.code
-      })
+      await dependencies.writeUserLog(
+        userJid,
+        userName,
+        `Comando restrito negado: !${commandName}`,
+        currentState,
+        'COMMAND_DENIED',
+        {
+          command: commandName,
+          success: false,
+          resultCode: denial.code
+        }
+      )
       return
     }
 
@@ -122,10 +140,22 @@ export async function processCommand(
         stateBefore: currentState
       })
     }
-    await dependencies.writeUserLog(userJid, userName, `Comando: !${commandName}`, currentState, 'COMMAND_EXECUTED', { command: commandName, success: true })
+    await dependencies.writeUserLog(userJid, userName, `Comando: !${commandName}`, currentState, 'COMMAND_EXECUTED', {
+      command: commandName,
+      success: true
+    })
     return
   }
 
-  await sock.sendMessage(userJid, { text: '⚠️ Comando não reconhecido. Use !help para ver os comandos disponíveis. Código de referência: 404.' })
-  await dependencies.writeUserLog(userJid, userName, `Comando desconhecido: ${commandName || 'vazio'}`, currentState, 'COMMAND_UNKNOWN', { command: commandName || 'vazio', success: false })
+  await sock.sendMessage(userJid, {
+    text: '⚠️ Comando não reconhecido. Use !help para ver os comandos disponíveis. Código de referência: 404.'
+  })
+  await dependencies.writeUserLog(
+    userJid,
+    userName,
+    `Comando desconhecido: ${commandName || 'vazio'}`,
+    currentState,
+    'COMMAND_UNKNOWN',
+    { command: commandName || 'vazio', success: false }
+  )
 }

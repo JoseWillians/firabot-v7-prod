@@ -1,8 +1,13 @@
 import { WASocket } from 'baileys'
-import { findCourseByOption } from '../menus/courseMenu.js'
+import { CourseLevel, findCourseByOption } from '../menus/courseMenu.js'
 import { UserState } from '../menus/types.js'
 import { registerUserLog } from '../services/logService.js'
-import { formatCourseMenu, getMenuNameByState } from '../services/menuService.js'
+import {
+  formatCourseMenu,
+  formatMedioCourseMenu,
+  formatSuperiorCourseMenu,
+  getMenuNameByState
+} from '../services/menuService.js'
 import { formatDocumentCatalog, loadDocumentCatalog } from './documentCatalogFlow.js'
 import { isDocumentMenuCurrent, rememberDocumentMenu } from '../services/documentMenuSnapshotService.js'
 import { updateUserState } from '../services/userStateService.js'
@@ -23,6 +28,56 @@ const defaultDependencies: CourseFlowDependencies = {
   sendTracked: sendDocumentWithTracking
 }
 
+export async function processCourseLevelOption(
+  sock: WASocket,
+  userJid: string,
+  userName: string,
+  option: string,
+  currentState: UserState,
+  dependencyOverrides: Partial<CourseFlowDependencies> = {}
+) {
+  const dependencies = { ...defaultDependencies, ...dependencyOverrides }
+
+  if (option === '1') {
+    await sock.sendMessage(userJid, { text: formatSuperiorCourseMenu() })
+    const stateAfter = await dependencies.setState(userJid, 'curso_superior')
+    await dependencies.writeUserLog(userJid, userName, 'PPC: Ensino Superior', currentState, 'MENU_OPENED', {
+      stateBefore: currentState,
+      stateAfter,
+      menu: 'curso superior',
+      success: true
+    })
+    return
+  }
+
+  if (option === '2') {
+    await sock.sendMessage(userJid, { text: formatMedioCourseMenu() })
+    const stateAfter = await dependencies.setState(userJid, 'curso_medio')
+    await dependencies.writeUserLog(userJid, userName, 'PPC: Ensino Médio / Técnico', currentState, 'MENU_OPENED', {
+      stateBefore: currentState,
+      stateAfter,
+      menu: 'curso medio',
+      success: true
+    })
+    return
+  }
+
+  await sock.sendMessage(userJid, {
+    text: `Não consegui entender essa opção no menu de PPC. Escolha uma opção válida:\n\n${formatCourseMenu()}`
+  })
+  await dependencies.writeUserLog(
+    userJid,
+    userName,
+    `Opção inválida em nível de PPC: ${option}`,
+    currentState,
+    'INVALID_OPTION',
+    {
+      menu: 'curso',
+      success: false
+    }
+  )
+}
+
 export async function processCourseSelectionOption(
   sock: WASocket,
   userJid: string,
@@ -32,7 +87,8 @@ export async function processCourseSelectionOption(
   dependencyOverrides: Partial<CourseFlowDependencies> = {}
 ) {
   const dependencies = { ...defaultDependencies, ...dependencyOverrides }
-  const course = findCourseByOption(option)
+  const level: CourseLevel = currentState === 'curso_medio' ? 'medio' : 'superior'
+  const course = findCourseByOption(option, level)
 
   if (course) {
     const documents = await loadDocumentCatalog(sock, userJid, () => dependencies.listPpcs(course.state))
@@ -40,14 +96,29 @@ export async function processCourseSelectionOption(
     await sock.sendMessage(userJid, { text: formatDocumentCatalog(documents, course.label) })
     rememberDocumentMenu(userJid, course.state, documents)
     const stateAfter = await dependencies.setState(userJid, course.state)
-    await dependencies.writeUserLog(userJid, userName, `Curso selecionado: ${course.label}`, currentState, 'MENU_OPENED', { stateBefore: currentState, stateAfter, menu: getMenuNameByState(stateAfter), success: true })
+    await dependencies.writeUserLog(
+      userJid,
+      userName,
+      `Curso selecionado: ${course.label}`,
+      currentState,
+      'MENU_OPENED',
+      { stateBefore: currentState, stateAfter, menu: getMenuNameByState(stateAfter), success: true }
+    )
     return
   }
 
+  const menuText = level === 'medio' ? formatMedioCourseMenu() : formatSuperiorCourseMenu()
   await sock.sendMessage(userJid, {
-    text: `Não consegui entender essa opção no menu de cursos. Escolha uma opção válida:\n\n${formatCourseMenu()}`
+    text: `Não consegui entender essa opção no menu de cursos. Escolha uma opção válida:\n\n${menuText}`
   })
-  await dependencies.writeUserLog(userJid, userName, `Opção inválida em curso: ${option}`, currentState, 'INVALID_OPTION', { menu: 'curso', success: false })
+  await dependencies.writeUserLog(
+    userJid,
+    userName,
+    `Opção inválida em curso: ${option}`,
+    currentState,
+    'INVALID_OPTION',
+    { menu: level === 'medio' ? 'curso medio' : 'curso superior', success: false }
+  )
 }
 
 export async function processPpcDocumentOption(
@@ -63,7 +134,7 @@ export async function processPpcDocumentOption(
   if (documents === null) return
   const menuText = formatDocumentCatalog(documents, getMenuNameByState(currentState))
   const current = isDocumentMenuCurrent(userJid, currentState, documents)
-  const document = current ? documents.find(item => item.key === option) : undefined
+  const document = current ? documents.find((item) => item.key === option) : undefined
 
   if (!document) {
     await sock.sendMessage(userJid, {
@@ -72,7 +143,14 @@ export async function processPpcDocumentOption(
         : menuText
     })
     rememberDocumentMenu(userJid, currentState, documents)
-    await dependencies.writeUserLog(userJid, userName, `Opção inválida em PPC: ${option}`, currentState, 'INVALID_OPTION', { menu: getMenuNameByState(currentState), success: false })
+    await dependencies.writeUserLog(
+      userJid,
+      userName,
+      `Opção inválida em PPC: ${option}`,
+      currentState,
+      'INVALID_OPTION',
+      { menu: getMenuNameByState(currentState), success: false }
+    )
     return
   }
 
