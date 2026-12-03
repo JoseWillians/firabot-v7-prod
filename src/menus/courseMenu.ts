@@ -244,14 +244,14 @@ export const superiorCourseMenu: MenuDefinition = {
   title: '🎓 *PPC - ENSINO SUPERIOR*',
   prompt: 'Escolha o curso superior:',
   options: courses.filter((course) => course.level === 'superior').map(({ key, label }) => ({ key, label })),
-  footer: '0 - Voltar ao Menu Principal'
+  footer: '9 - Voltar ao Menu Anterior\n0 - Voltar ao Menu Principal'
 }
 
 export const medioCourseMenu: MenuDefinition = {
   title: '🎓 *PPC - ENSINO MÉDIO / TÉCNICO*',
   prompt: 'Escolha o curso técnico:',
   options: courses.filter((course) => course.level === 'medio').map(({ key, label }) => ({ key, label })),
-  footer: '0 - Voltar ao Menu Principal'
+  footer: '9 - Voltar ao Menu Anterior\n0 - Voltar ao Menu Principal'
 }
 
 export const courseMenu: MenuDefinition = courseLevelMenu
@@ -261,7 +261,7 @@ export function createPpcMenu(course: CourseDefinition, documents: PpcDocumentDe
     title: course.menuTitle,
     prompt: 'Escolha o PPC disponível:',
     options: documents.map(({ key, label }) => ({ key, label })),
-    footer: '0 - Voltar ao Menu Principal'
+    footer: '9 - Voltar ao Menu Anterior\n0 - Voltar ao Menu Principal'
   }
 }
 

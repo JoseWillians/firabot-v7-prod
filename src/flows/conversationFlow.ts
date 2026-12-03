@@ -95,14 +95,15 @@ export async function sendContextualFollowUp(
   sock: WASocket,
   jid: string,
   options: MenuOption[],
-  selectedOption: string
+  selectedOption: string,
+  includePreviousMenu = false
 ) {
   /**
    * Depois de enviar um documento, o usuário normalmente ainda está dentro do
    * mesmo submenu. Mostrar as opções irmãs evita obrigar a pessoa a voltar ao
    * menu anterior só para pedir outro arquivo relacionado.
    */
-  const followUpText = formatContextualFollowUpMessage(options, selectedOption)
+  const followUpText = formatContextualFollowUpMessage(options, selectedOption, includePreviousMenu)
 
   scheduleFollowUp(
     jid,

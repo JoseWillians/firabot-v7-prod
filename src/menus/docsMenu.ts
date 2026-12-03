@@ -39,7 +39,7 @@ export const createDocsMenu = (documents: MenuOption[], title = '📄 *DOCUMENTO
   title,
   prompt: 'Escolha uma opção digitando o número:',
   options: documents,
-  footer: '0 - Voltar ao Menu Principal'
+  footer: '9 - Voltar ao Menu Anterior\n0 - Voltar ao Menu Principal'
 })
 
 export const docsCategoryMenu: MenuDefinition = {
@@ -56,5 +56,5 @@ export const emptyCaeDocsMenu: MenuDefinition = {
   title: '📄 *DOCUMENTOS CAE*',
   prompt: 'Ainda não há documentos da CAE cadastrados para envio automático. (Indisponível no momento)',
   options: [],
-  footer: '0 - Voltar ao Menu Principal'
+  footer: '9 - Voltar ao Menu Anterior\n0 - Voltar ao Menu Principal'
 }

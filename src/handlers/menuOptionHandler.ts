@@ -9,8 +9,8 @@ import { processCaeDocsOption, processDocsCategoryOption, processDrcaDocsOption 
 import { processMainOption } from '../flows/mainMenuFlow.js'
 import { sendMainMenu, sendUnknownMessage } from '../flows/conversationFlow.js'
 import { botLog, registerUserLog } from '../services/logService.js'
-import { getMenuNameByState } from '../services/menuService.js'
-import { getMenuRouteForOption } from '../services/menuRoutingService.js'
+import { getMenuNameByState, renderParentMenuByState } from '../services/menuService.js'
+import { getMenuRouteForOption, getPreviousMenuState } from '../services/menuRoutingService.js'
 import { updateUserState } from '../services/userStateService.js'
 
 export interface MenuOptionDependencies {
@@ -75,6 +75,31 @@ export async function processMenuOption(
       success: true
     })
     return
+  }
+
+  if (option === '9') {
+    const previousState = getPreviousMenuState(currentState)
+    const previousMenuText = previousState ? renderParentMenuByState(previousState) : undefined
+    if (previousState && previousMenuText) {
+      await sock.sendMessage(userJid, { text: previousMenuText })
+      const stateAfter = await dependencies.updateState(userJid, previousState)
+      dependencies.writeBotLog('MENU_OPTION_SELECTED', 'Voltou ao menu anterior', {
+        user: userJid,
+        option,
+        menu: getMenuNameByState(currentState),
+        stateBefore: currentState,
+        stateAfter
+      })
+      await dependencies.writeUserLog(
+        userJid,
+        userName,
+        `Voltou ao ${getMenuNameByState(previousState)}`,
+        currentState,
+        'USER_STATE_CHANGED',
+        { stateBefore: currentState, stateAfter, menu: getMenuNameByState(previousState), success: true }
+      )
+      return
+    }
   }
 
   if (isInformationalSubmenuState(currentState)) {

@@ -14,7 +14,8 @@ const migrations = (await readdir(migrationsDir))
   .filter((name) => /^\d{3}_[a-z0-9_-]+\.sql$/i.test(name))
   .sort((left, right) => left.localeCompare(right))
 
-const mysqlCommand = 'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysql --user="$MYSQL_USER" "$MYSQL_DATABASE"'
+const mysqlCommand =
+  'export MYSQL_PWD="$MYSQL_PASSWORD"; exec mysql --default-character-set=utf8mb4 --user="$MYSQL_USER" "$MYSQL_DATABASE"'
 
 function runDocker(args, options = {}) {
   return new Promise((resolvePromise, reject) => {

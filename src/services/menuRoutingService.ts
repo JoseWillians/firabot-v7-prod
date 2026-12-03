@@ -55,3 +55,19 @@ export function shouldCaptureSupportMessage(currentState: UserState, text: strin
    */
   return currentState === 'suporte' && text.trim() !== '0'
 }
+
+export function getPreviousMenuState(currentState: UserState): UserState | null {
+  if (currentState === 'docs_drca' || currentState === 'docs_cae') return 'docs'
+  if (currentState === 'curso_superior' || currentState === 'curso_medio') return 'curso'
+  if (
+    currentState === 'curso_eng_comp' ||
+    currentState === 'curso_bach_adm' ||
+    currentState === 'curso_lic_fis' ||
+    currentState === 'curso_grad_tce' ||
+    currentState === 'curso_eng_civil'
+  ) {
+    return 'curso_superior'
+  }
+  if (currentState.startsWith('curso_medio_')) return 'curso_medio'
+  return null
+}

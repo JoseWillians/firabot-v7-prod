@@ -2365,6 +2365,29 @@ await runAsyncTest(
       )
       assert.equal(levelFixture.events[0].state, 'curso_medio')
       assert.match(levelSock.messages[0].content.text, /Técnico em Informática/)
+      assert.match(levelSock.messages[0].content.text, /9 - Voltar ao Menu Anterior/)
+      assert.match(levelSock.messages[0].content.text, /0 - Voltar ao Menu Principal/)
+
+      // Voltar ao menu anterior (opção 9)
+      const { getPreviousMenuState } = await import('../dist/services/menuRoutingService.js')
+      assert.equal(getPreviousMenuState('docs_drca'), 'docs')
+      assert.equal(getPreviousMenuState('curso_medio'), 'curso')
+      assert.equal(getPreviousMenuState('curso_eng_comp'), 'curso_superior')
+      assert.equal(getPreviousMenuState('curso_medio_informatica'), 'curso_medio')
+      assert.equal(getPreviousMenuState('main'), null)
+
+      const backPrevFixture = createMenuDependencies()
+      const backPrevSock = createFakeSocket()
+      await processMenuOption(
+        backPrevSock.sock,
+        'u@s.whatsapp.net',
+        'Aluno',
+        '9',
+        'curso_medio_informatica',
+        backPrevFixture.dependencies
+      )
+      assert.match(backPrevSock.messages[0].content.text, /Técnico em Informática/)
+      assert.equal(backPrevFixture.events.find((e) => e.type === 'update-state').state, 'curso_medio')
     } finally {
       await rm(root, { recursive: true, force: true })
     }

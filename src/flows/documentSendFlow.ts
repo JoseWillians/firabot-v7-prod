@@ -61,7 +61,7 @@ export async function sendDocumentWithTracking(
      * Mantemos as opções irmãs do submenu para permitir tentar outro documento
      * sem forçar a pessoa a recomeçar toda a conversa.
      */
-    await dependencies.sendFollowUp(sock, userJid, siblingOptions || [], option)
+    await dependencies.sendFollowUp(sock, userJid, siblingOptions || [], option, true)
     return
   }
 
@@ -71,7 +71,7 @@ export async function sendDocumentWithTracking(
    * Não usamos o follow-up genérico aqui, porque ele esconderia as outras
    * opções do mesmo menu, que é justamente a continuidade esperada.
    */
-  await dependencies.sendFollowUp(sock, userJid, siblingOptions || [], option)
+  await dependencies.sendFollowUp(sock, userJid, siblingOptions || [], option, true)
   dependencies.writeBotLog('DOCUMENT_SENT', 'Documento enviado', {
     user: userJid,
     option,

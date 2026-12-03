@@ -1,5 +1,6 @@
 import { MenuDefinition, UserState } from '../menus/types.js'
 import { mainMenu } from '../menus/mainMenu.js'
+import { docsCategoryMenu } from '../menus/docsMenu.js'
 import {
   courseLevelMenu,
   engineeringComputerPpcMenu,
@@ -41,6 +42,15 @@ export function formatEngineeringComputerPpcMenu() {
 export function formatPpcMenuByState(state: UserState) {
   const menu = formatPpcMenuDefinition(state)
   return menu ? formatMenu(menu) : undefined
+}
+
+export function renderParentMenuByState(state: UserState): string | undefined {
+  if (state === 'docs') return formatMenu(docsCategoryMenu)
+  if (state === 'curso') return formatCourseMenu()
+  if (state === 'curso_superior') return formatSuperiorCourseMenu()
+  if (state === 'curso_medio') return formatMedioCourseMenu()
+  if (state === 'main') return formatMainMenu()
+  return undefined
 }
 
 export function getMenuNameByState(state: UserState) {
